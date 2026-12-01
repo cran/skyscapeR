@@ -1,172 +1,303 @@
-## ---- include = FALSE---------------------------------------------------------
-knitr::opts_chunk$set(
-  collapse = TRUE,
-  comment = "#>"
-)
+## ----setup, include=FALSE-----------------------------------------------------
+spreadsheet_examples <- requireNamespace("readxl", quietly = TRUE)
+# Accept file-backed positions from either swephRdata or SE_EPHE_PATH.
+covers_years <- function(years) {
+  tryCatch({
+    skyscapeR::star("Aldebaran", year = years)
+    TRUE
+  }, skyscapeR_ephemeris_error = function(e) FALSE)
+}
+astronomy_examples <- covers_years(c(-3399L, -3099L, 2016L, 2026L))
+epoch_examples <- astronomy_examples && covers_years(c(-3999L, -1999L))
+knitr::opts_chunk$set(error = FALSE, collapse = TRUE, comment = "#>",
+                      fig.width = 7, fig.height = 4, dpi = 300, fig.retina = 1,
+                      out.width = "100%", fig.align = "center")
 
-## -----------------------------------------------------------------------------
-# install.packages(skyscapeR)
+## ----own-file, eval=FALSE-----------------------------------------------------
+# library(skyscapeR)
+# survey <- readxl::read_excel("/Users/yourname/Research/field-survey.xlsx", sheet = "Compass")
 
-## -----------------------------------------------------------------------------
-# install.packages('devtools', repos='https://cloud.r-project.org')
-# devtools::install_github('f-silva-archaeo/skyscapeR')
-
-## -----------------------------------------------------------------------------
-# install.packages("swephRdata", repos = "https://rstub.github.io/drat/", type = "source")
-
-## -----------------------------------------------------------------------------
+## ----load-example, include=FALSE----------------------------------------------
 library(skyscapeR)
+if (spreadsheet_examples) survey <- readxl::read_excel(system.file("extdata", "field-survey.xlsx", package="skyscapeR"), sheet="Compass")
 
-## -----------------------------------------------------------------------------
-BC.AD(1)
-BC.AD(0)
-BC.AD(-1)
-BC.AD(-99)
-BC.AD(-100)
+## ----show-survey, eval=spreadsheet_examples-----------------------------------
+survey
 
-## -----------------------------------------------------------------------------
-skyscapeR.vars() # shows current values
-skyscapeR.vars(timezone='CET') # to set timezone to Central European Time
-skyscapeR.vars(calendar='J') # to set calendar to Julian
-skyscapeR.vars(refraction=F) # to switch refraction calculations off
+## ----reduce-survey, eval=spreadsheet_examples, message=FALSE------------------
+locations <- as.matrix(survey[c("latitude", "longitude", "elevation_m")])
+compass <- reduct.compass(loc = locations, mag.az = survey$mag_az_deg,
+                          date = as.Date(survey$survey_date), ID = survey$id)
+compass[c("ID", "Magnetic.Azimuth", "Mag.Dec", "True.Azimuth")]
 
-## -----------------------------------------------------------------------------
-skyscapeR.vars(timezone='GMT') # to set timezone to Central European Time
-skyscapeR.vars(calendar='G') # to set calendar to Julian
-skyscapeR.vars(refraction=T) # to switch refraction calculations off
+## ----solar-sight, eval=astronomy_examples, message=FALSE----------------------
+library(skyscapeR)
+site_location <- c(51.18, -1.83, 105)
+theo <- reduct.theodolite(loc = site_location, az = c(298.40, 302.35),
+                          date = "2016/02/20", time = "11:07:17",
+                          tz = "Europe/London", az.sun = ten(327, 29, 50),
+                          limb = "right")
+theo$Altitude <- c(2, 5)  # Horizon altitudes measured along the two sightlines
+theo[c("Uncorrected.Azimuth", "Sun.Az", "True.Azimuth", "Altitude")]
 
+## ----compass-decs, eval=spreadsheet_examples----------------------------------
+survey$true_az_deg <- compass$True.Azimuth %% 360
+survey$dec_deg <- az2dec(survey$true_az_deg, loc = survey$latitude,
+                         alt = survey$horizon_alt_deg)
+survey[c("id", "true_az_deg", "horizon_alt_deg", "dec_deg")]
 
-## -----------------------------------------------------------------------------
-az2dec(az=92, loc=c(35,-8,100), alt=2)
+## ----theo-decs, eval=astronomy_examples---------------------------------------
+theo$Declination <- az2dec(theo$True.Azimuth, loc = theo$Latitude, alt = theo$Altitude)
+theo[c("True.Azimuth", "Altitude", "Declination")]
 
-## -----------------------------------------------------------------------------
-# geocentric declination for june solstice at 2501 BC
-jS(-2500)
+## ----own-targets, eval=spreadsheet_examples && astronomy_examples-------------
+candidates <- findTargets(survey$dec_deg[1] + c(-2, 2), c("3400 BC", "3200 BC"))
+candidates$stellar
 
-# topocentric declination for december solstice at 2501 BC from Stonehenge
-dS(-2500, loc=c(51.17889,1.826111,10))
+## ----entrance-----------------------------------------------------------------
+door <- malta_entrances[1, ]
+door[, c("Name", "Latitude", "Longitude", "Az L", "Az R")]
+edges <- c(door[["Az L"]], door[["Az R"]])
+door_frame <- c(edges[1], mean(edges), edges[2])
 
-# geocentric declination for northern minor lunar extreme at 3001 BC
-nmnLX(-3000)
+## ----surveyed, eval=FALSE-----------------------------------------------------
+# profile <- read.csv("/Users/yourname/Research/surveyed-horizon.csv")
+# survey_location <- c(51.18, -1.83, 105)  # latitude, longitude, elevation in metres
+# surveyed <- createHor(az = profile$azimuth, alt = profile$altitude,
+#                       loc = survey_location)
+# plot(surveyed)
 
-# topocentric declination for northern minor lunar extreme at 3001 BC from Stonehenge
-sMjLX(-3000, loc=c(51.17889,1.826111,10))
+## ----photo, eval=FALSE--------------------------------------------------------
+# photo <- importPanorama("doorway-east.png", loc = survey_location,
+#                         az.lim = c(75, 115), alt.lim = c(-5, 10), calibrate = TRUE)
+# plot(photo, show.skyline = TRUE)
 
-# zenith sun for Teotihuacan
-zenith(loc=c(19.6925,98.84389,200))
+## ----hwt, eval=FALSE----------------------------------------------------------
+# hwt <- createHWT(lat = door$Latitude, lon = door$Longitude,
+#                  elevation = 1.6, name = "Mnajdra South")
 
-## -----------------------------------------------------------------------------
-mag.dec(loc=c(35,-8), date="2020/06/07")
+## ----peakfinder, eval=FALSE---------------------------------------------------
+# pf <- importPeakFinder("landscape.zip", svg = "panorama.svg")
 
-## -----------------------------------------------------------------------------
-loc <- c(35,-8,100)
-mag.az <- c(89.5, 105, 109.5)
-data <- reduct.compass(loc, mag.az, "2016/04/02", alt=c(1,2,0))
-data
+## ----local-dem, eval=FALSE----------------------------------------------------
+# terrain <- createHor(dem = "survey-dem.tif", loc = c(door$Latitude, door$Longitude),
+#                      eye.height = 1.6, max.distance = 10000, image.dir = tempdir())
+# plot(terrain)
 
-## -----------------------------------------------------------------------------
-loc <- c(52,-3,100)
-sunAz(loc, '2017-10-04 12:32:14', 'Europe/London')
+## ----door-horizon-------------------------------------------------------------
+hor <- malta_horizons[[1]]
+hor2alt(hor, edges)
+plot(hor, xrange = c(75, 115))
+abline(v = door_frame, col = "firebrick", lty = c(1, 2, 1))
+door_dec <- az2dec(edges, loc = hor)
 
-## -----------------------------------------------------------------------------
-lat <- ten(35,50,37.8) # latitude
-lon <- ten(14,34,6.4) # longitude
-elev <- 100
-az <- c(ten(298,24,10), ten(302,20,40))
-alt <- c(2, 5)
-az.sun <- ten(327,29,50)
-date <- "2016/02/20"
-time <- "11:07:17"
-data <- reduct.theodolite(c(lat,lon,elev), az, date , time, tz= "Europe/Malta", az.sun, alt=alt)
-data
+## ----door-targets, eval=astronomy_examples------------------------------------
+period <- c("3400 BC", "3100 BC")
+targets <- findTargets(range(door_dec), period)
+targets$solar
+targets$stellar
 
-## ---- fig.width = 6, fig.height=4---------------------------------------------
-az <- c(0,90,180,270,360)
-alt <- c(0,5,5,0,0)
-loc <- c(51.17889,1.826111,10) 
-hor <- createHor(az, alt, alt.unc=0.5, loc=loc, name='Stonehenge Test')
-plot(hor)
+## ----equinox, eval=astronomy_examples-----------------------------------------
+year <- "3250 BC"
+sun <- riseset(hor, date = "3250 BC/04/17", obj = "sun",
+               calendar = "J", timezone = "UTC")$rise
+sun
+sky <- sketchSky(hor, time = paste(sun$date, sun$time), calendar = "J", timezone = "UTC")
+equinox <- skyObject("Equinox", year = year, loc = hor, col = "steelblue", lty = 3)
+sunrise_track <- skyObject(sun$declination, year = year, loc = hor, col = "orange")
+plot(hor, sky = sky, obj = list(equinox, sunrise_track), xrange = c(85, 105))
+abline(v = door_frame, col = "firebrick", lty = c(1, 2, 1))
 
-## ---- fig.width = 6, fig.height=4---------------------------------------------
-hor <- createHWT(lat=ten(51,30,45), lon=ten(0,5,26.1), name='London Mithraeum')
-plot(hor)
+## ----phase-circle, eval=astronomy_examples, fig.height=7----------------------
+phases <- star.phases("M 45", year, hor)
+plot(phases)
+events <- phases$metadata$events
+hr_date <- events$date.julian[events$event == "heliacal rising"]
+hr_date
 
-## ---- fig.width = 5, fig.height=5---------------------------------------------
-az <- c(120, 100, 93, 97, 88, 115, 112, 67)
-plotAzimuth(az)
+## ----phase-linear, eval=astronomy_examples------------------------------------
+plot(phases, layout = "linear")
 
-## ---- fig.width = 5, fig.height=5---------------------------------------------
-tt <- sky.objects('solar extremes', epoch=-2000, loc=c(35,-8), col='red')
-plotAzimuth(az, obj=tt)
+## ----cluster-rise, eval=astronomy_examples------------------------------------
+predicted_jd <- time2jd(hr_date, calendar = "J", timezone = "UTC")
+rise <- riseset(hor, jd = predicted_jd + 5, obj = "M 45", calendar = "J", timezone = "UTC")$rise
+rise
+rise_jd <- time2jd(paste(rise$date, rise$time), timezone = "UTC", calendar = "J")
+sky <- sketchSky(hor, jd = rise_jd + 5 / 1440)
+plot(hor, sky = sky, xrange = c(85, 105))
+abline(v = door_frame, col = "firebrick", lty = c(1, 2, 1))
+target <- as.numeric(sky$clusters[sky$clusters$identifier == "M 45", c("az", "alt")])
+segments(target[1] + 0.18, target[2] + 0.14,
+         target[1] + 0.70, target[2] + 0.58, col = "grey85", lwd = 0.7)
+text(target[1] + 0.75, target[2] + 0.60, "Pleiades", adj = c(0, 0), col = "grey85", cex = 0.78)
 
-## ---- fig.width = 5, fig.height=5---------------------------------------------
-tt <- sky.objects(c('solar extremes', 'lunar extremes'), epoch=-2000, loc=c(35,-8), col=c('red','blue'))
-plotAzimuth(obj=tt)
+## ----alcyone-dawn, eval=astronomy_examples------------------------------------
+alcyone <- star.phases("Alcyone", year, hor)
+events <- alcyone$metadata$events
+date <- events$date.julian[events$event == "heliacal rising"]
+alcyone_day <- time2jd(date, calendar = "J", timezone = "UTC")
+alcyone_rise <- riseset(hor, jd = alcyone_day + 5, obj = "Alcyone", calendar = "J", timezone = "UTC")$rise
+jd <- time2jd(paste(alcyone_rise$date, alcyone_rise$time), timezone = "UTC", calendar = "J")
+sky <- sketchSky(hor, jd = jd + 16 / 1440)
+plot(hor, sky = sky, xrange = c(85, 105), yrange = c(0, 11))
+abline(v = door_frame, col = "firebrick", lty = c(1, 2, 1))
+target <- as.numeric(sky$stars["eta Tau", c("az", "alt")])
+segments(target[1] + 0.18, target[2] + 0.14,
+         target[1] + 0.70, target[2] + 0.58, col = "grey85", lwd = 0.7)
+text(target[1] + 0.75, target[2] + 0.60, "Alcyone", adj = c(0, 0), col = "grey85", cex = 0.78)
 
-## ---- fig.width = 5, fig.height=5---------------------------------------------
-plotAzimuth(az, obj=tt, lwd=2, col='black')
+## ----later-rise, eval=astronomy_examples--------------------------------------
+later <- riseset(hor, jd = predicted_jd + 60, obj = "M 45", calendar = "J", timezone = "UTC")$rise
+sky <- sketchSky(hor, time = paste(later$date, later$time), calendar = "J", timezone = "UTC")
+sector <- c(85, 105)
+plot(hor, sky = sky, xrange = sector, yrange = c(0, 11))
+abline(v = door_frame, col = "firebrick", lty = c(1, 2, 1))
 
-## ---- fig.width = 6, fig.height=4---------------------------------------------
-az <- c(120, 100, 93, 97, 88, 115, 112, 67)
-hor <- createHWT(51.17889, 1.826111, name='Stonehenge')
-dec <- az2dec(az, loc=hor)
-kde <- density(dec)
-plot(kde)
+## ----later-step, eval=astronomy_examples--------------------------------------
+sky <- skyStep(hor, sky, minutes = 10, xrange = sector, yrange = c(0, 11))
+abline(v = door_frame, col = "firebrick", lty = c(1, 2, 1))
 
-## ---- fig.width = 6, fig.height=4---------------------------------------------
-kde <- density(dec, bw=2) # forces uncertainty to be a given value, in this case 2 degrees
-plot(kde)
+## ----group-bearings, fig.width=5.75, fig.height=5.75, out.width="82%"---------
+rows <- which(malta_entrances$Phase == "Ggantija")
+sites <- malta_entrances[rows, ]
+profiles <- malta_horizons[rows]
+width <- (sites[["Az R"]] - sites[["Az L"]]) %% 360
+centre <- (sites[["Az L"]] + width / 2) %% 360
+plotAzimuth(centre)
 
-kde <- density(dec, bw=2, kernel='epanechnikov') # changes kernel to epanechnikov
-plot(kde)
+## ----compass-targets, eval=astronomy_examples, fig.width=5.75, fig.height=5.75, out.width="82%"----
+solstices <- skyObject("solar extremes", year = year, loc = hor)
+plotAzimuth(centre, obj = solstices, marks = "rim", obj.position = "outside")
 
-## -----------------------------------------------------------------------------
-bernoulli.trial(n=8, p=12/180, r=4)
+## ----group-opening-widths-----------------------------------------------------
+plotBars(centre, unc = width / 2, names = sites$Name, unit = "Azimuth")
 
-## ---- fig.width = 6, fig.height=4---------------------------------------------
-az <- c(120, 100, 93, 97, 88, 115, 112, 67) # same azimuths as before
-unc <- c(2, 3, 2, 2.5, 1.5, 3, 4, 3.5)
-az.prob <- az.pdf(az=az, unc=unc)
-plot(az.prob)
+## ----group-decs---------------------------------------------------------------
+bearings <- az.pdf(pdf = "uniform", az = centre, unc = width / 2, name = sites$Name)
+decs <- coordtrans(bearings, profiles)
+plot(spd(decs))
 
-## ---- fig.width = 6-----------------------------------------------------------
-dec.prob <- coordtrans(az.prob, hor) # same horizon as before
-plot(dec.prob)
+## ----linked-doorway-----------------------------------------------------------
+plot(decs, index = 1, az = bearings, hor = profiles, hdr = 0.68)
 
-## ---- fig.width = 6, fig.height=4---------------------------------------------
-ss <- spd(dec.prob)
-plot(ss)
+## ----random-null, eval=FALSE--------------------------------------------------
+# set.seed(42)
+# fit <- randomTest(decs, az = bearings, hor = profiles, nsims = 500)
 
-## ---- fig.width = 6, fig.height=4---------------------------------------------
-# on azimuth data
-st.az <- randomTest(az.prob, nsims=10, ncores=1) 
-plot(st.az)
+## ----random-result------------------------------------------------------------
+fit <- readRDS(system.file("extdata", "ggantija-random-500.rds", package = "skyscapeR"))
+plot(fit, show.local = TRUE)
+fit$metadata$local.pval
 
-# on declination data
-st.dec <- randomTest(dec.prob, nsims=10, ncores=1)
-plot(st.dec)
+## ----peak-targets, eval=astronomy_examples------------------------------------
+bands <- fit$metadata$local.pval
+peak <- subset(bands, type == "+" & p.value < 0.05)
+candidates <- findTargets(c(peak$start, peak$end), period)
+candidates$stellar
 
-## ---- fig.width = 6, fig.height=4---------------------------------------------
-plot(st.dec, show.local=T)
-st.dec$metadata$local.pval
+## ----gacrux, eval=astronomy_examples------------------------------------------
+gacrux <- skyObject("Gacrux", year = period)
+plot(fit, obj = gacrux, show.local = TRUE)
 
-## -----------------------------------------------------------------------------
-findTargets(c(-25,-18), c(-2499,-1749))
+## ----gacrux-rise, eval=astronomy_examples-------------------------------------
+i <- which(sites$Name == "Skorba West")
+site_hor <- profiles[[i]]
+opening <- c(sites[["Az L"]][i], sites[["Az R"]][i])
+g_phases <- star.phases("Gacrux", year, site_hor)
+g_events <- g_phases$metadata$events
+g_date <- g_events$date.julian[g_events$event == "heliacal rising"]
+g_day <- time2jd(g_date, calendar = "J", timezone = "UTC")
+g_rise <- riseset(site_hor, jd = g_day + 5, obj = "Gacrux",
+                  calendar = "J", timezone = "UTC")$rise
+g_rise
+g_jd <- time2jd(paste(g_rise$date, g_rise$time), timezone = "UTC", calendar = "J")
+sky <- sketchSky(site_hor, jd = g_jd + 20 / 1440)
+plot(site_hor, sky = sky, xrange = c(122, 144), yrange = c(-1, 10))
+abline(v = c(opening[1], mean(opening), opening[2]), col = "firebrick", lty = c(1, 2, 1))
+target <- as.numeric(sky$stars["gam Cru", c("az", "alt")])
+segments(target[1] + 0.18, target[2] + 0.14,
+         target[1] + 0.70, target[2] + 0.58, col = "grey85", lwd = 0.7)
+text(target[1] + 0.75, target[2] + 0.60, "Gacrux", adj = c(0, 0), col = "grey85", cex = 0.78)
 
-## -----------------------------------------------------------------------------
-findTargets(c(-25,-18), c(-2499,-1749), max.mag=3)
+## ----sky-styles, eval=astronomy_examples, fig.show="hold", fig.cap=c("Natural", "Publication colour", "Publication monochrome")----
+moon_sector <- c(119, 157)
+moon_heights <- c(72.7, 77.4)
+when <- "2026/12/21 20:00"
 
-## ---- results='hide'----------------------------------------------------------
-sp <- star.phases('Sirius', -2999, loc=c(30.0, 31.2, 25), alt.hor=2)
+natural <- sketchSky(hor, time = when, timezone = "UTC", style = "natural")
+plot(hor, sky = natural, xrange = moon_sector, yrange = moon_heights)
+cluster <- subset(natural$clusters, identifier == "M 45")
+moon <- natural$bodies$moon
+segments(cluster$az - 4, cluster$alt - 0.62, cluster$az - 1.7, cluster$alt - 0.28,
+         col = "grey70", lwd = 0.7)
+text(cluster$az - 4, cluster$alt - 0.62, "Pleiades", pos = 2, col = "grey85", cex = 0.8)
+segments(moon[1] + 1.35, moon[2] + 0.22, moon[1] + 3.4, moon[2] + 0.58,
+         col = "grey70", lwd = 0.7)
+text(moon[1] + 3.4, moon[2] + 0.58, "Moon", pos = 4, col = "grey85", cex = 0.8)
 
-## -----------------------------------------------------------------------------
-sp$metadata$type
-sp$metadata$events
-sp$metadata$seasons
+colour <- sketchSky(hor, time = when, timezone = "UTC", style = "publication-colour")
+plot(hor, sky = colour, xrange = moon_sector, yrange = moon_heights)
 
-## ---- fig.width = 6-----------------------------------------------------------
-plot(sp)
+mono <- sketchSky(hor, time = when, timezone = "UTC", style = "publication-mono")
+plot(hor, sky = mono, xrange = moon_sector, yrange = moon_heights)
 
-## ---- fig.width = 6-----------------------------------------------------------
-sky.sketch(time='2019/01/07 09:30', loc=c(35,-8,100))
+## ----compare-epochs, eval=epoch_examples, fig.height=7------------------------
+ald <- lapply(c("4000 BC", "3250 BC", "2000 BC"),
+              function(y) star.phases("Aldebaran", y, hor))
+plot(ald[[1]], ald[-1])
+
+## ----western-sky, eval=astronomy_examples, fig.cap="Modern Western constellations above the eastern horizon at Mnajdra South."----
+sector <- c(0, 180)
+heights <- c(-5, 85)
+sky <- sketchSky(hor, time = when, timezone = "UTC", style = "publication-colour",
+                 display = list(constellations = "modern"))
+plot(hor, sky = sky, xrange = sector, yrange = heights)
+
+## ----chinese-constellations, eval=astronomy_examples, fig.cap="Chinese lunar-mansion asterisms visible in the same eastern sky."----
+sky <- sketchSky(hor, time = when, timezone = "UTC", style = "publication-colour",
+                 display = list(constellations = "chinese_mansions"))
+plot(hor, sky = sky, xrange = sector, yrange = heights)
+
+## ----custom-constellations, eval=FALSE----------------------------------------
+# my_figures <- importConstellations("my-constellationship.fab")
+# # Subset rows here if only some figures should be drawn.
+# sky <- sketchSky(hor, time = "2026/12/21 20:00", timezone = "UTC",
+#                  display = list(constellations = my_figures))
+# plot(hor, sky = sky, xrange = sector)
+# abline(v = door_frame, col = "firebrick", lty = c(1, 2, 1))
+
+## ----milky-way-natural, eval=astronomy_examples, fig.cap="The summer Milky Way above the southern horizon at Mnajdra South, 15 July 2026 at 23:00 UTC."----
+mw_time <- "2026/07/15 23:00"
+mw <- sketchSky(hor, time = mw_time, timezone = "UTC",
+                display = list(moon = FALSE))
+plot(hor, sky = mw, xrange = c(115, 235), yrange = c(-2, 65))
+
+## ----milky-way-guides, eval=astronomy_examples, fig.cap="The same field in publication colour. The Galactic equator is dot-dashed, the ecliptic dashed and the celestial equator dotted."----
+guides <- sketchSky(hor, time = mw_time, timezone = "UTC",
+                    style = "publication-colour", display = list(moon = FALSE,
+                    galactic.equator = TRUE, equator = TRUE, ecliptic = TRUE))
+plot(hor, sky = guides, xrange = c(115, 235), yrange = c(-2, 65))
+
+## ----milky-way-off, eval=astronomy_examples, fig.cap="The same natural view with the Milky Way switched off; the stars and atmosphere are still drawn."----
+without_band <- sketchSky(hor, time = mw_time, timezone = "UTC",
+                          display = list(moon = FALSE, milky.way = FALSE))
+plot(hor, sky = without_band, xrange = c(115, 235), yrange = c(-2, 65))
+
+## ----efm, eval=astronomy_examples---------------------------------------------
+full_moon <- EFM(year = 2026, loc = c(40, 0, 400), season = "spring", timezone = "UTC")
+full_moon$Moon
+full_moon$Sun
+
+## ----cc, eval=astronomy_examples----------------------------------------------
+crescent <- CC(year = 2026, loc = c(40, 0, 400), season = "winter", crescent = "first",
+               timezone = "UTC", simulation = "SIM1")
+crescent$Moon
+crescent$diagnostics[, c("status", "visibility.margin", "day.offset")]
+
+## ----planisphere, eval=astronomy_examples, fig.height=7-----------------------
+planisphere(year, lat = door$Latitude, max.mag = 3, show.galactic.equator = TRUE)
+
+## ----planisphere-mansions, eval=astronomy_examples, fig.height=7, fig.cap="Chinese lunar-mansion asterisms on the planisphere for Mnajdra South's latitude and the chosen epoch."----
+planisphere(year, lat = door$Latitude, max.mag = 3,
+            show.galactic.equator = TRUE, constellations = "chinese_mansions")
 
